@@ -1,0 +1,23 @@
+FROM dunglas/frankenphp:1-php8.4-alpine AS base
+WORKDIR /app
+RUN cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini" \
+    && install-php-extensions pdo_pgsql mbstring dom curl \
+    && echo "upload_max_filesize=6M" > "$PHP_INI_DIR/conf.d/uploads.ini"
+
+FROM base AS dependencies
+COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+RUN apk add --no-cache unzip
+COPY composer.json composer.lock ./
+RUN composer install --no-dev --no-interaction --prefer-dist --no-progress
+
+FROM base
+COPY . ./
+COPY --from=dependencies /app/vendor ./vendor
+COPY Caddyfile /etc/caddy/Caddyfile
+ENV APP_ENV=production APP_DEBUG=false LOG_CHANNEL=stderr DB_CONNECTION=pgsql \
+    DB_MASK_BINDINGS=true CACHE_STORE=database SESSION_DRIVER=array \
+    SESSION_SECURE_COOKIE=true SESSION_ENCRYPT=true VIEW_COMPILED_PATH=/tmp/tea-views
+RUN mkdir -p bootstrap/cache storage/framework/views \
+    && php artisan package:discover --no-ansi
+EXPOSE 80
+CMD ["frankenphp", "run", "--config", "/etc/caddy/Caddyfile"]

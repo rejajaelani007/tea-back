@@ -1,0 +1,13 @@
+{
+    admin off
+    persist_config off
+    auto_https off
+    frankenphp
+}
+
+:{$PORT:80} {
+    root * /app/public
+    php_server {
+        env HTTPS on
+    }
+}
