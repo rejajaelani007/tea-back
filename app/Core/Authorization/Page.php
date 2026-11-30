@@ -38,6 +38,8 @@ class Page
         if(in_array($key,array_merge(Catalog::CONTROL,['activity','inbox']))) return app(Administration::class)->rows($r,$key);
         if(isset(\App\Modules\HRIS\Organization\Masters::FIELDS[$key])) return app(\App\Modules\HRIS\Organization\Masters::class)->index($r,$key);
         if($key==='reimbursement-categories') return app(\App\Modules\HRIS\Reimbursement\Categories::class)->index($r);
+        if($key==='leave-types') return app(\App\Modules\HRIS\Leave\LeaveTypes::class)->index($r);
+        if($key==='balances') return app(\App\Modules\HRIS\Leave\BalanceAdmin::class)->index($r)['rows'];
         if($key==='delegations') return app(\App\Core\Approval\Delegations::class)->index($r);
         if($key==='access-overrides') return app(Overrides::class)->index($r);
         if(in_array($key,['reimbursements','reimbursement-payments'],true)) return \App\Modules\HRIS\Reimbursement\Reimbursements::report($r,$key);
@@ -64,10 +66,12 @@ class Page
         }
         if($key==='claims') return ['rows'=>$this->rows($r,$key)];
         if(in_array($key,['reimbursements','reimbursement-payments','organization'],true)) return ['rows'=>[],'fields'=>[],'options'=>$this->filters($r,$key)];
-        $fields=\App\Modules\HRIS\Organization\Masters::FIELDS[$key] ?? Registers::forms()[$key] ?? self::SYSTEM_FIELDS[$key]
+        if($key==='balances') return ['rows'=>[],'fields'=>[],'options'=>['departments'=>$this->options($r,'departments',$key),
+            'types'=>DB::table('leave_types')->where('deducts_balance',true)->orderBy('name')->get(['id','name','default_days','active']),'employees'=>$this->options($r,'employees',$key)]];
+        $fields=($key==='leave-types' ? \App\Modules\HRIS\Leave\LeaveTypes::FIELDS : null) ?? \App\Modules\HRIS\Organization\Masters::FIELDS[$key] ?? Registers::forms()[$key] ?? self::SYSTEM_FIELDS[$key]
             ?? match($key){'offices'=>OfficeController::FIELDS,'shift-templates'=>\App\Modules\HRIS\Shift\ShiftTemplates::FIELDS,
                 'reimbursement-categories'=>\App\Modules\HRIS\Reimbursement\Categories::FIELDS,'delegations'=>\App\Core\Approval\Delegations::FIELDS,
-                'access-overrides'=>Overrides::FIELDS,default=>[]};
+                'access-overrides'=>Overrides::FIELDS,'leave-types'=>\App\Modules\HRIS\Leave\LeaveTypes::FIELDS,default=>[]};
         if($key==='delegations' && Scope::of($r,'delegations')!=='all') unset($fields['account_id']);
         if($key==='purchase-orders') $fields['offer_id']='optional:offers';
         $data=['rows'=>$this->rows($r,$key),'fields'=>$fields,'options'=>[]];
@@ -118,7 +122,7 @@ class Page
         }
         if($key==='employees') $data['options']['offices']=DB::table('offices')->orderBy('name')
             ->get(['id','name','active'])->map(fn($o)=>['id'=>$o->id,'label'=>$o->name.($o->active?'':' (nonaktif)')]);
-        if($key==='leave' && in_array('create',$actions)) $data['options']['leave_types']=DB::table('leave_types')->orderBy('name')->pluck('name');
+        if($key==='leave' && in_array('create',$actions)) $data['options']['leave_types']=DB::table('leave_types')->where('active',true)->orderBy('name')->pluck('name');
         return $data;
     }
 

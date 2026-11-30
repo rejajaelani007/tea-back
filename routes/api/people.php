@@ -65,3 +65,17 @@ Route::delete('system/access-overrides/{id}',[Overrides::class,'remove'])->where
 Route::get('system/effective-access/{account}',[Overrides::class,'effective'])->whereNumber('account');
 Route::get('system/workflows/simulate',[Administration::class,'simulate']);
 Route::post('approval/{txId}/reassign',[Process::class,'reassign'])->whereNumber('txId');
+
+// Leave balances. Literal URIs take precedence over the generic records/{key} routes.
+Route::get('leave/balances',[\App\Modules\HRIS\Leave\LeaveController::class,'balances'])->middleware('can.menu:leave,view');
+Route::get('leave/preview',[\App\Modules\HRIS\Leave\LeaveController::class,'preview'])->middleware('can.menu:leave,view');
+Route::get('records/leave-types',[\App\Modules\HRIS\Leave\LeaveTypes::class,'index']);
+Route::post('records/leave-types',[\App\Modules\HRIS\Leave\LeaveTypes::class,'save']);
+Route::put('records/leave-types/{id}',[\App\Modules\HRIS\Leave\LeaveTypes::class,'save'])->whereNumber('id');
+Route::delete('records/leave-types/{id}',[\App\Modules\HRIS\Leave\LeaveTypes::class,'remove'])->whereNumber('id');
+Route::get('records/balances',[\App\Modules\HRIS\Leave\BalanceAdmin::class,'index']);
+Route::post('records/balances',[\App\Modules\HRIS\Leave\BalanceAdmin::class,'save']);
+Route::post('records/balances/generate',[\App\Modules\HRIS\Leave\BalanceAdmin::class,'generate']);
+Route::get('records/balances/{id}',[\App\Modules\HRIS\Leave\BalanceAdmin::class,'show'])->whereNumber('id');
+Route::post('records/balances/{id}/adjust',[\App\Modules\HRIS\Leave\BalanceAdmin::class,'adjust'])->whereNumber('id');
+Route::delete('records/balances/{id}',[\App\Modules\HRIS\Leave\BalanceAdmin::class,'remove'])->whereNumber('id');

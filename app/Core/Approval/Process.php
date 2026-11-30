@@ -199,16 +199,20 @@ class Process
         if($type==='leave'){
             $changes['decided_at']=now();
             $leave=DB::table('leave_requests')->find($id);
-            if($status==='Disetujui' && $leave->type==='Cuti tahunan'){
-                $start=\Carbon\CarbonImmutable::parse($leave->start_date); $end=\Carbon\CarbonImmutable::parse($leave->end_date);
-                for($year=$start->year;$year<=$end->year;$year++){
-                    $balance=DB::table('balances')->where('employee_id',$leave->employee_id)->where('year',$year)->lockForUpdate()->first();
-                    if(!$balance) continue;
-                    $low=$start->max($start->setDate($year,1,1)); $high=$end->min($end->setDate($year,12,31));
-                    $days=1+(int)$low->diffInDays($high);
-                    abort_if($days>$balance->days,409,'Saldo cuti tidak mencukupi.');
-                    DB::table('balances')->where('id',$balance->id)->decrement('days',$days);
+            $leaveType=DB::table('leave_types')->where('id',$leave->leave_type_id)->first() ?? DB::table('leave_types')->where('name',$leave->type)->first();
+            // The balance is deducted once, on final approval, with the days counted at submission.
+            if($status==='Disetujui' && $leaveType && $leaveType->deducts_balance){
+                $year=\Carbon\CarbonImmutable::parse($leave->start_date)->year;
+                $employee=DB::table('employees')->find($leave->employee_id);
+                $days=(int)($leave->days ?? \App\Modules\HRIS\Leave\LeaveBalances::count($employee,$leaveType,$leave->start_date,$leave->end_date));
+                $balance=\App\Modules\HRIS\Leave\LeaveBalances::ensure($leave->employee_id,$leaveType,$year,$actor,true);
+                if(!$balance){
+                    abort_unless($leaveType->allow_negative,409,"Saldo {$leaveType->name} {$year} belum diatur.");
+                    DB::table('balances')->insert(['employee_id'=>$leave->employee_id,'leave_type_id'=>$leaveType->id,'year'=>$year,'entitled'=>0,'carried'=>0,'days'=>0]);
+                    $balance=DB::table('balances')->where(['employee_id'=>$leave->employee_id,'leave_type_id'=>$leaveType->id,'year'=>$year])->first();
                 }
+                abort_if(!$leaveType->allow_negative && $days>$balance->days,409,"Saldo {$leaveType->name} tidak mencukupi ({$balance->days} hari tersisa, dibutuhkan {$days} hari).");
+                \App\Modules\HRIS\Leave\LeaveBalances::post($balance->id,'Pemakaian',-$days,"{$leaveType->name} {$leave->start_date} s.d. {$leave->end_date}",$actor,$leave->id);
             }
         }
         DB::table(self::TABLES[$type])->where('id',$id)->update($changes);

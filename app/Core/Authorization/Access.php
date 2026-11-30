@@ -57,8 +57,10 @@ class Access
             }
             $overrides=DB::table('account_overrides as o')->join('menus as m','m.id','=','o.menu_id')->where('o.account_id',$user->id)
                 ->where('m.enabled',true)->get(['o.*','m.code','m.name','m.section','m.group_name']);
+            $permissions=$overrides->isEmpty() ? collect() : DB::table('permissions')
+                ->whereIn('menu_id',$overrides->pluck('menu_id'))->get(['menu_id','action'])->groupBy('menu_id');
             foreach ($overrides as $o) {
-                $known=DB::table('permissions')->where('menu_id',$o->menu_id)->pluck('action')->all();
+                $known=($permissions->get($o->menu_id) ?? collect())->pluck('action')->all();
                 $menus[$o->code] ??= ['name'=>$o->name,'section'=>$o->section,'group'=>$o->group_name,'scope'=>'own','actions'=>[]];
                 $allow=array_intersect(self::list($o->allow_actions),$known);
                 $menus[$o->code]['actions']=array_values(array_diff(array_unique([...$menus[$o->code]['actions'],...$allow]),self::list($o->deny_actions)));

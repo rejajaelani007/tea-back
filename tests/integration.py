@@ -161,4 +161,6 @@ if __name__=="__main__":
             os.environ["TEA_TEST_DB"]=str(db)
             from reimbursement import run as reimbursement
             reimbursement(call,api_url,web_url,password)
+            from leave_balances import run as leave_balances
+            leave_balances(call,api_url,web_url,password)
         print("PASS: 7 modules, roles, private photo, replay, GPS validation, payroll, leave approval, reimbursement, organisation, API + Blade sessions.")

@@ -50,6 +50,6 @@ class SessionController
             'notifications'=>DB::table('approval_tasks as t')->join('approval_transactions as tx','tx.id','=','t.transaction_id')->whereIn('tx.type',array_keys($r->attributes->get('menus')))
                 ->whereIn('t.account_id',array_merge([$r->user()->id],\App\Core\Approval\Routing::delegators($r->user()->id)))->whereColumn('t.round','tx.round')->where('t.status','Menunggu')->count(),
             'unread'=>DB::table('notifications')->where('account_id',$r->user()->id)->whereNull('read_at')->count(),
-            'office'=>\App\Modules\HRIS\Offices\OfficeSchedule::present(\App\Modules\HRIS\Offices\OfficeSchedule::forEmployee($employee),DB::table('shift_templates')->find($employee->shift_template_id ?? null)),'timezone'=>config('hris.timezone')];
+            'office'=>\App\Modules\HRIS\Offices\OfficeSchedule::present(\App\Modules\HRIS\Offices\OfficeSchedule::forEmployee($employee),$template),'timezone'=>config('hris.timezone')];
     }
 }
