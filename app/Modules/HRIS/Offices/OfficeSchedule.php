@@ -27,31 +27,55 @@ class OfficeSchedule
     {
         $date=$local->toDateString();
         $existing=DB::table('shifts')->where(['employee_id'=>$employee->id,'work_date'=>$date])->first();
+        $pinned=$existing && $existing->office_default && (DB::table('punches')->where('shift_id',$existing->id)->exists()
+            || DB::table('corrections')->where('shift_id',$existing->id)->exists());
+        $change=self::defaultShiftChange($employee,$template,$local,$existing,$pinned,
+            fn()=>DB::table('shifts')->where(['employee_id'=>$employee->id,'work_date'=>$local->subDay()->toDateString()])->first());
+        self::applyDefaultShiftChange($change,$employee,$template,$date,$existing);
+    }
+
+    /** Carries out a defaultShiftChange() result and returns the day's shift as it now stands. */
+    public static function applyDefaultShiftChange(?string $change,object $employee,?object $template,string $date,?object $existing): ?object
+    {
+        if(!$change) return $existing;
+        if($change==='delete'){
+            DB::table('shifts')->where('id',$existing->id)->delete();
+            return null;
+        }
+        $times=\App\Modules\HRIS\Shift\ShiftTemplates::snapshot($template);
+        if($change==='update'){
+            DB::table('shifts')->where('id',$existing->id)->update($times);
+            return (object)($times+(array)$existing);
+        }
+        $row=['employee_id'=>$employee->id,'work_date'=>$date,'office_default'=>true]+$times;
+        DB::table('shifts')->insertOrIgnore($row);
+        return (object)$row;
+    }
+
+    /**
+     * What ensureDefaultShift() has to do on $local: null (nothing), 'delete', 'update' or 'insert'.
+     * Pure decision over rows the caller already has, so a whole roster can be checked without a query per day.
+     * $previous lazily returns the shift of the day before, needed only when the master applies.
+     */
+    public static function defaultShiftChange(object $employee,?object $template,CarbonImmutable $local,?object $existing,bool $pinned,callable $previous): ?string
+    {
+        $date=$local->toDateString();
         // Punches and correction requests pin a shift to the hours they were made against.
-        if($existing && (!$existing->office_default || DB::table('punches')->where('shift_id',$existing->id)->exists()
-            || DB::table('corrections')->where('shift_id',$existing->id)->exists())) return;
+        if($existing && (!$existing->office_default || $pinned)) return null;
         $applies=$template
             && in_array($local->isoWeekday(),array_map('intval',explode(',',$template->work_days)),true)
             && $employee->contract_start<=$date && (!$employee->contract_end || $employee->contract_end>=$date);
         if($applies){
             [$start]=ShiftTime::bounds((object)['work_date'=>$date,'start_time'=>$template->start_time,'end_time'=>$template->end_time]);
-            $previous=DB::table('shifts')->where(['employee_id'=>$employee->id,'work_date'=>$local->subDay()->toDateString()])->first();
-            if($previous && ShiftTime::bounds($previous)[1]>$start) $applies=false;
+            $before=$previous();
+            if($before && ShiftTime::bounds($before)[1]>$start) $applies=false;
         }
-        if(!$applies){
-            if($existing) DB::table('shifts')->where('id',$existing->id)->delete();
-            return;
+        if(!$applies) return $existing ? 'delete' : null;
+        if(!$existing) return 'insert';
+        foreach(\App\Modules\HRIS\Shift\ShiftTemplates::snapshot($template) as $field=>$value){
+            if($existing->$field!==$value) return 'update';
         }
-        $times=\App\Modules\HRIS\Shift\ShiftTemplates::snapshot($template);
-        if($existing){
-            foreach($times as $field=>$value){
-                if($existing->$field!==$value){
-                    DB::table('shifts')->where('id',$existing->id)->update($times);
-                    break;
-                }
-            }
-        }
-        else DB::table('shifts')->insertOrIgnore(['employee_id'=>$employee->id,'work_date'=>$date,'office_default'=>true]+$times);
+        return null;
     }
 
     /** Reason the next punch is unavailable at $local, or null when the window is open. */
