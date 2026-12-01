@@ -13,7 +13,10 @@ class LeaveBalances
 {
     public const KINDS = ['Kuota', 'Carry over', 'Penyesuaian', 'Pemakaian'];
 
-    /** Days a leave period consumes. Working days follow the employee's shift template, otherwise Monday to Friday. */
+    /**
+     * Days a leave period consumes. Working days follow the employee's shift template, otherwise Monday to Friday,
+     * and skip company holidays (cuti bersama / libur nasional) that apply to the employee.
+     */
     public static function count(object $employee, object $type, string $start, string $end): int
     {
         $from = CarbonImmutable::parse($start);
@@ -21,8 +24,10 @@ class LeaveBalances
         if ($type->count_basis !== 'workdays') return 1 + (int) $from->diffInDays($to);
         $template = $employee->shift_template_id ? DB::table('shift_templates')->where('id', $employee->shift_template_id)->value('work_days') : null;
         $workdays = $template ? array_map('intval', explode(',', $template)) : [1, 2, 3, 4, 5];
+        $holidays = \App\Modules\HRIS\Holidays\Holidays::forEmployees(collect([$employee]), $from->toDateString(), $to->toDateString())[$employee->id] ?? [];
         $days = 0;
-        for ($day = $from; $day <= $to; $day = $day->addDay()) if (in_array($day->isoWeekday(), $workdays, true)) $days++;
+        for ($day = $from; $day <= $to; $day = $day->addDay())
+            if (in_array($day->isoWeekday(), $workdays, true) && !isset($holidays[$day->toDateString()])) $days++;
         return $days;
     }
 

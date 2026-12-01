@@ -13,7 +13,10 @@ class EmployeeController
     public function index(Request $r)
     {
         $query=DB::table('employees')->leftJoin('offices','offices.id','=','employees.office_id')->select('employees.*','offices.name as office_name');
-        return Scope::apply($query,'employees.id',$r,'employees')->orderBy('employees.name')->get();
+        return Scope::apply($query,'employees.id',$r,'employees')->orderBy('employees.name')->get()->each(function($row){
+            $row->photo_url=\App\Core\Authentication\Profile::photoUrl($row->id,$row->photo_path ?? null);
+            unset($row->photo_path);
+        });
     }
 
     /** Resolves a master id from the id or, for older clients, from the text name. */
@@ -33,7 +36,7 @@ class EmployeeController
             abort_unless(Scope::allows($r,'employees',$id),403);
             abort_unless(DB::table('employees')->where('id',$id)->exists(),404);
         }
-        foreach(['department_id','position_id','manager_id','office_id','shift_template_id'] as $field) if($r->input($field)==='') $r->merge([$field=>null]);
+        foreach(['department_id','position_id','manager_id','office_id','shift_template_id','phone','address','birth_date','gender'] as $field) if($r->input($field)==='') $r->merge([$field=>null]);
         $unique = Rule::unique('employees','code');
         if ($id !== null) {
             $unique->ignore($id);
@@ -42,7 +45,11 @@ class EmployeeController
             'department'=>'required_without:department_id|nullable|string|max:100','position'=>'required_without:position_id|nullable|string|max:100',
             'department_id'=>'nullable|integer|exists:departments,id','position_id'=>'nullable|integer|exists:positions,id',
             'contract_type'=>'required|in:Tetap,PKWT','contract_start'=>'required|date_format:Y-m-d',
-            'shift_template_id'=>'sometimes|nullable|integer|exists:shift_templates,id','manager_id'=>'sometimes|nullable|integer|exists:employees,id','office_id'=>'sometimes|nullable|integer|exists:offices,id','contract_end'=>'nullable|required_if:contract_type,PKWT|date_format:Y-m-d|after_or_equal:contract_start']);
+            'shift_template_id'=>'sometimes|nullable|integer|exists:shift_templates,id','manager_id'=>'sometimes|nullable|integer|exists:employees,id','office_id'=>'sometimes|nullable|integer|exists:offices,id','contract_end'=>'nullable|required_if:contract_type,PKWT|date_format:Y-m-d|after_or_equal:contract_start',
+            // Personal details HR keeps; the employee may also update phone and address from their profile.
+            'phone'=>['sometimes','nullable','string','max:30','regex:/^\+?[0-9 ()\-]{6,30}$/'],'address'=>'sometimes|nullable|string|max:500',
+            'birth_date'=>'sometimes|nullable|date_format:Y-m-d|before:today','gender'=>'sometimes|nullable|in:Laki-laki,Perempuan'],
+            ['phone.regex'=>'Nomor telepon hanya boleh berisi angka, spasi, tanda +, - atau kurung.','birth_date.before'=>'Tanggal lahir harus sebelum hari ini.']);
         return DB::transaction(function() use($r,$id,$data){
             if(array_key_exists('manager_id',$data) && $id) Placement::guardManager($id,$data['manager_id']);
             [$data['department_id'],$data['department']]=$this->master('departments',$data['department_id'] ?? null,$data['department'] ?? null);

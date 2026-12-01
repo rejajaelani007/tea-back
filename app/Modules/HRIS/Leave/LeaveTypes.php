@@ -10,7 +10,8 @@ use Illuminate\Validation\Rule;
 /** Leave types and their balance rules, managed by HR from the portal. */
 class LeaveTypes
 {
-    public const FIELDS=['name'=>'text','deducts_balance'=>'bool','default_days'=>'optional-money','count_basis'=>'enum:workdays,calendar',
+    // kind "permit" marks personal permits: a category and a photo are required and a few hours may be requested.
+    public const FIELDS=['name'=>'text','kind'=>'enum:leave,permit','deducts_balance'=>'bool','default_days'=>'optional-money','count_basis'=>'enum:workdays,calendar',
         'allow_negative'=>'bool','max_days_per_request'=>'optional-money','description'=>'optional-text','active'=>'bool'];
 
     public function index(Request $r)
@@ -27,7 +28,8 @@ class LeaveTypes
         $old=$id ? DB::table('leave_types')->where('id',$id)->lockForUpdate()->first() : null;
         abort_if($id && !$old,404);
         foreach(['default_days','max_days_per_request','description'] as $field) if($r->input($field)==='') $r->merge([$field=>null]);
-        $data=$r->validate(['name'=>['required','string','max:100',Rule::unique('leave_types','name')->ignore($id)],'deducts_balance'=>'required|boolean',
+        $r->merge(['kind'=>$r->input('kind') ?: ($old->kind ?? 'leave')]);
+        $data=$r->validate(['name'=>['required','string','max:100',Rule::unique('leave_types','name')->ignore($id)],'kind'=>'required|in:leave,permit','deducts_balance'=>'required|boolean',
             'default_days'=>'nullable|integer|between:0,366','count_basis'=>'required|in:workdays,calendar','allow_negative'=>'required|boolean',
             'max_days_per_request'=>'nullable|integer|between:1,366','description'=>'nullable|string|max:500','active'=>'required|boolean']);
         // PostgreSQL rejects integers for boolean columns.

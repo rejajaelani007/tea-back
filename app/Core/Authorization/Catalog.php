@@ -11,9 +11,9 @@ class Catalog
         ],
         'HRIS' => [
             'Karyawan'=>['employees'=>'Direktori karyawan','departments'=>'Departemen','positions'=>'Jabatan','contracts'=>'Kontrak kerja'],
-            'Kehadiran'=>['attendance'=>'Riwayat presensi','shifts'=>'Jadwal & shift','corrections'=>'Koreksi presensi'],
-            'Cuti & izin'=>['leave'=>'Pengajuan cuti','leave-types'=>'Jenis cuti','balances'=>'Saldo cuti'],
-            'Penggajian'=>['pay-periods'=>'Periode gaji','salary-components'=>'Komponen gaji','payroll'=>'Pemrosesan & slip gaji'],
+            'Kehadiran'=>['attendance'=>'Riwayat presensi','shifts'=>'Jadwal & shift','holidays'=>'Cuti bersama & hari libur','corrections'=>'Koreksi presensi'],
+            'Cuti & izin'=>['leave'=>'Pengajuan cuti','leave-types'=>'Jenis cuti','permit-categories'=>'Kategori izin','balances'=>'Saldo cuti'],
+            'Penggajian'=>['pay-periods'=>'Periode gaji','salary-components'=>'Komponen gaji','payroll'=>'Pemrosesan & slip gaji','payslip-locks'=>'Kunci slip gaji'],
             'Pengembangan'=>['recruitment'=>'Rekrutmen','performance'=>'Evaluasi & KPI'],
         ],
         'ERP' => [
@@ -36,6 +36,6 @@ class Catalog
     public const CONTROL = ['users','roles','permissions','menus','workflows','company','settings','audit'];
     public const REQUESTS = ['leave','corrections','purchase-requests'];
     // Request types handled by the approval engine. Reimbursements have their own module and rule-based routing.
-    public const APPROVALS = ['leave','corrections','purchase-requests','reimbursements'];
+    public const APPROVALS = ['leave','corrections','purchase-requests','reimbursements','payslip-locks'];
 }
 

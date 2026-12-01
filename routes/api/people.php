@@ -66,6 +66,36 @@ Route::get('system/effective-access/{account}',[Overrides::class,'effective'])->
 Route::get('system/workflows/simulate',[Administration::class,'simulate']);
 Route::post('approval/{txId}/reassign',[Process::class,'reassign'])->whereNumber('txId');
 
+// Leave and permit requests: attachments, withdrawal, permit categories, company holidays and the schedule calendar.
+Route::post('leave/{id}/cancel',[\App\Modules\HRIS\Leave\LeaveController::class,'cancel'])->whereNumber('id')->middleware('can.menu:leave,view');
+Route::get('leave/{id}/attachments/{attachment}',[\App\Modules\HRIS\Leave\LeaveController::class,'file'])->whereNumber(['id','attachment']);
+Route::get('records/permit-categories',[\App\Modules\HRIS\Leave\PermitCategories::class,'index']);
+Route::post('records/permit-categories',[\App\Modules\HRIS\Leave\PermitCategories::class,'save']);
+Route::put('records/permit-categories/{id}',[\App\Modules\HRIS\Leave\PermitCategories::class,'save'])->whereNumber('id');
+Route::delete('records/permit-categories/{id}',[\App\Modules\HRIS\Leave\PermitCategories::class,'remove'])->whereNumber('id');
+Route::get('records/holidays',[\App\Modules\HRIS\Holidays\Holidays::class,'index']);
+Route::post('records/holidays',[\App\Modules\HRIS\Holidays\Holidays::class,'save']);
+Route::put('records/holidays/{id}',[\App\Modules\HRIS\Holidays\Holidays::class,'save'])->whereNumber('id');
+Route::delete('records/holidays/{id}',[\App\Modules\HRIS\Holidays\Holidays::class,'remove'])->whereNumber('id');
+Route::get('schedule/calendar',[\App\Modules\HRIS\Holidays\Holidays::class,'calendar']);
+
+// Own profile: contact details, photo and password.
+Route::put('me/profile',[\App\Core\Authentication\Profile::class,'update']);
+Route::put('me/password',[\App\Core\Authentication\Profile::class,'password'])->middleware('throttle:10,1');
+Route::post('me/photo',[\App\Core\Authentication\Profile::class,'upload'])->middleware('throttle:20,1');
+Route::delete('me/photo',[\App\Core\Authentication\Profile::class,'removePhoto']);
+Route::get('employees/{id}/photo',[\App\Core\Authentication\Profile::class,'photo'])->whereNumber('id');
+
+// Payslip password. Self-service for the signed-in employee; records/payslip-locks for supervisors and HR.
+Route::get('payroll/lock',[\App\Modules\HRIS\Payroll\PayslipLocks::class,'status']);
+Route::put('payroll/lock',[\App\Modules\HRIS\Payroll\PayslipLocks::class,'change'])->middleware('throttle:10,1');
+Route::post('payroll/lock/unlock',[\App\Modules\HRIS\Payroll\PayslipLocks::class,'unlock'])->middleware('throttle:10,1');
+Route::post('payroll/lock/relock',[\App\Modules\HRIS\Payroll\PayslipLocks::class,'relock']);
+Route::post('payroll/lock/reset',[\App\Modules\HRIS\Payroll\PayslipLocks::class,'requestReset'])->middleware('throttle:5,1');
+Route::get('records/payslip-locks',[\App\Modules\HRIS\Payroll\PayslipLocks::class,'index']);
+Route::put('records/payslip-locks/{id}',[\App\Modules\HRIS\Payroll\PayslipLocks::class,'assign'])->whereNumber('id');
+Route::delete('records/payslip-locks/{id}',[\App\Modules\HRIS\Payroll\PayslipLocks::class,'clear'])->whereNumber('id');
+
 // Leave balances. Literal URIs take precedence over the generic records/{key} routes.
 Route::get('leave/balances',[\App\Modules\HRIS\Leave\LeaveController::class,'balances'])->middleware('can.menu:leave,view');
 Route::get('leave/preview',[\App\Modules\HRIS\Leave\LeaveController::class,'preview'])->middleware('can.menu:leave,view');

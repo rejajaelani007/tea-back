@@ -43,6 +43,10 @@ class SessionController
         if($employee){
             $employee->department_name=DB::table('departments')->where('id',$employee->department_id)->value('name') ?? $employee->department;
             $employee->position_name=DB::table('positions')->where('id',$employee->position_id)->value('name') ?? $employee->position;
+            $employee->office_name=DB::table('offices')->where('id',$employee->office_id)->value('name');
+            // The storage key stays private; clients load the photo through its access-checked URL.
+            $employee->photo_url=Profile::photoUrl($employee->id,$employee->photo_path ?? null);
+            unset($employee->photo_path);
         }
         return ['shift_template'=>$template,'manager'=>DB::table('employees')->where('id',$employee->manager_id ?? null)->value('name'),'employee'=>$employee,'role'=>$r->user()->role,
             'account'=>['id'=>$r->user()->id,'name'=>$r->user()->name ?: $r->user()->email,'email'=>$r->user()->email,'department'=>$r->user()->department,'active'=>(bool)$r->user()->active,'last_login_at'=>$r->user()->last_login_at,'role'=>$r->user()->role_name,'root'=>(bool)$r->user()->is_root],

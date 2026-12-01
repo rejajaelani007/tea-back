@@ -14,8 +14,8 @@ use Illuminate\Support\Facades\DB;
  */
 class Process
 {
-    public const TABLES=['leave'=>'leave_requests','corrections'=>'corrections','purchase-requests'=>'purchase_requests','reimbursements'=>'reimbursements'];
-    public const LABELS=['leave'=>'Cuti','corrections'=>'Koreksi presensi','purchase-requests'=>'Permintaan pembelian','reimbursements'=>'Reimbursement'];
+    public const TABLES=['leave'=>'leave_requests','corrections'=>'corrections','purchase-requests'=>'purchase_requests','reimbursements'=>'reimbursements','payslip-locks'=>'payslip_resets'];
+    public const LABELS=['leave'=>'Cuti','corrections'=>'Koreksi presensi','purchase-requests'=>'Permintaan pembelian','reimbursements'=>'Reimbursement','payslip-locks'=>'Reset sandi slip gaji'];
 
     /** Starts approval. Throws 422 before writing anything when a required step has no approver. */
     public static function begin(string $type,int $id,object $requester,array $context=[]): object
@@ -120,7 +120,10 @@ class Process
             $row->history=$history->get($row->id,collect());
             $row->assigned=$row->status==='Menunggu' && $row->requester_id!=$me && (($r->user()->is_root && $row->type!=='reimbursements') ||
                 $row->history->where('round',$row->round)->where('level',$row->level)->where('status','Menunggu')->whereIn('account_id',$accounts)->isNotEmpty());
-            $row->detail=$row->type==='reimbursements' ? Reimbursements::summary($row->record_id) : DB::table(self::TABLES[$row->type])->find($row->record_id);
+            $row->detail=match($row->type){'reimbursements'=>Reimbursements::summary($row->record_id),
+                'payslip-locks'=>\App\Modules\HRIS\Payroll\PayslipLocks::summary($row->record_id),
+                'leave'=>\App\Modules\HRIS\Leave\LeaveController::summary($row->record_id),
+                default=>DB::table(self::TABLES[$row->type])->find($row->record_id)};
         }
         return $rows;
     }
@@ -195,6 +198,7 @@ class Process
     private static function finish(string $type,int $id,string $status,?int $actor=null): void
     {
         if($type==='reimbursements'){ Reimbursements::finish($id,$status,$actor); return; }
+        if($type==='payslip-locks'){ \App\Modules\HRIS\Payroll\PayslipLocks::finish($id,$status); return; }
         $changes=['status'=>$status];
         if($type==='leave'){
             $changes['decided_at']=now();

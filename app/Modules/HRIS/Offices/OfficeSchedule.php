@@ -30,7 +30,8 @@ class OfficeSchedule
         $pinned=$existing && $existing->office_default && (DB::table('punches')->where('shift_id',$existing->id)->exists()
             || DB::table('corrections')->where('shift_id',$existing->id)->exists());
         $change=self::defaultShiftChange($employee,$template,$local,$existing,$pinned,
-            fn()=>DB::table('shifts')->where(['employee_id'=>$employee->id,'work_date'=>$local->subDay()->toDateString()])->first());
+            fn()=>DB::table('shifts')->where(['employee_id'=>$employee->id,'work_date'=>$local->subDay()->toDateString()])->first(),
+            (bool)\App\Modules\HRIS\Holidays\Holidays::on($employee,$date));
         self::applyDefaultShiftChange($change,$employee,$template,$date,$existing);
     }
 
@@ -57,12 +58,13 @@ class OfficeSchedule
      * Pure decision over rows the caller already has, so a whole roster can be checked without a query per day.
      * $previous lazily returns the shift of the day before, needed only when the master applies.
      */
-    public static function defaultShiftChange(object $employee,?object $template,CarbonImmutable $local,?object $existing,bool $pinned,callable $previous): ?string
+    public static function defaultShiftChange(object $employee,?object $template,CarbonImmutable $local,?object $existing,bool $pinned,callable $previous,bool $holiday=false): ?string
     {
         $date=$local->toDateString();
         // Punches and correction requests pin a shift to the hours they were made against.
         if($existing && (!$existing->office_default || $pinned)) return null;
-        $applies=$template
+        // A company holiday (cuti bersama / libur nasional) has no routine shift, so nothing is expected to be clocked.
+        $applies=$template && !$holiday
             && in_array($local->isoWeekday(),array_map('intval',explode(',',$template->work_days)),true)
             && $employee->contract_start<=$date && (!$employee->contract_end || $employee->contract_end>=$date);
         if($applies){

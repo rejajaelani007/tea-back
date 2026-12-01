@@ -46,6 +46,7 @@ class ShiftController
         $defaults=fn()=>DB::table('shifts')->select('id')->where('office_default',true)->whereBetween('work_date',$range);
         $pinned=DB::table('punches')->whereIn('shift_id',$defaults())->distinct()->pluck('shift_id')
             ->merge(DB::table('corrections')->whereIn('shift_id',$defaults())->distinct()->pluck('shift_id'))->flip();
+        $holidays=\App\Modules\HRIS\Holidays\Holidays::forEmployees($employees,$today->toDateString(),$range[1]);
         $stale=[];
         foreach($employees as $employee){
             $template=$templates->get($employee->shift_template_id);
@@ -55,7 +56,7 @@ class ShiftController
                 $date=$day->toDateString();
                 $existing=$byDate->get($date);
                 $change=OfficeSchedule::defaultShiftChange($employee,$template,$day,$existing,
-                    $existing && $pinned->has($existing->id),fn()=>$byDate->get($day->subDay()->toDateString()));
+                    $existing && $pinned->has($existing->id),fn()=>$byDate->get($day->subDay()->toDateString()),isset($holidays[$employee->id][$date]));
                 if(!$change) continue;
                 $stale[]=$employee->id;
                 if(!$write) break;

@@ -22,7 +22,7 @@ class Page
         'users'=>['name'=>'text','email'=>'email','role_id'=>'ref:roles','employee_id'=>'optional:employees','shift_template_id'=>'optional:shift-templates','department'=>'optional-text','active'=>'bool','password'=>'password'],
         'roles'=>['name'=>'text'],'menus'=>['name'=>'text','sort_order'=>'money','enabled'=>'bool'],
         'permissions'=>['grants'=>'matrix'],
-        'workflows'=>['type'=>'enum:leave,corrections,purchase-requests,reimbursements','name'=>'optional-text','priority'=>'optional-money','enabled'=>'bool',
+        'workflows'=>['type'=>'enum:leave,corrections,purchase-requests,reimbursements,payslip-locks','name'=>'optional-text','priority'=>'optional-money','enabled'=>'bool',
             'category_id'=>'optional:reimbursement-categories','min_amount'=>'optional-money','max_amount'=>'optional-money','department_id'=>'optional:departments',
             'office_id'=>'optional:offices','position_id'=>'optional:positions','steps'=>'steps'],
         'settings'=>['key'=>'text','value'=>'value','enabled'=>'bool'],'company'=>['key'=>'enum:company_name,company_logo','value'=>'value','enabled'=>'bool'],
@@ -34,6 +34,9 @@ class Page
         if($key==='claims') return app(\Tea\ERP\FieldClaims::class)->rows($r);
         if($key==='shift-templates') return app(\App\Modules\HRIS\Shift\ShiftTemplates::class)->index($r);
         if($key==='offices') return app(OfficeController::class)->index($r);
+        if($key==='payslip-locks') return app(\App\Modules\HRIS\Payroll\PayslipLocks::class)->index($r);
+        if($key==='permit-categories') return app(\App\Modules\HRIS\Leave\PermitCategories::class)->index($r);
+        if($key==='holidays') return app(\App\Modules\HRIS\Holidays\Holidays::class)->index($r);
         if(isset(self::LEGACY[$key])) return app(self::LEGACY[$key])->index($r);
         if(in_array($key,array_merge(Catalog::CONTROL,['activity','inbox']))) return app(Administration::class)->rows($r,$key);
         if(isset(\App\Modules\HRIS\Organization\Masters::FIELDS[$key])) return app(\App\Modules\HRIS\Organization\Masters::class)->index($r,$key);
@@ -71,7 +74,11 @@ class Page
         $fields=($key==='leave-types' ? \App\Modules\HRIS\Leave\LeaveTypes::FIELDS : null) ?? \App\Modules\HRIS\Organization\Masters::FIELDS[$key] ?? Registers::forms()[$key] ?? self::SYSTEM_FIELDS[$key]
             ?? match($key){'offices'=>OfficeController::FIELDS,'shift-templates'=>\App\Modules\HRIS\Shift\ShiftTemplates::FIELDS,
                 'reimbursement-categories'=>\App\Modules\HRIS\Reimbursement\Categories::FIELDS,'delegations'=>\App\Core\Approval\Delegations::FIELDS,
-                'access-overrides'=>Overrides::FIELDS,'leave-types'=>\App\Modules\HRIS\Leave\LeaveTypes::FIELDS,default=>[]};
+                'access-overrides'=>Overrides::FIELDS,'leave-types'=>\App\Modules\HRIS\Leave\LeaveTypes::FIELDS,
+                'permit-categories'=>\App\Modules\HRIS\Leave\PermitCategories::FIELDS,default=>[]};
+        if($key==='holidays') return ['rows'=>$this->rows($r,$key),'fields'=>[],'options'=>['departments'=>$this->options($r,'departments',$key),
+            'offices'=>$this->options($r,'offices',$key),'positions'=>$this->options($r,'positions',$key),
+            'employees'=>DB::table('employees')->orderBy('name')->get(['id',DB::raw("name || ' · ' || code as label")]),'kinds'=>\App\Modules\HRIS\Holidays\Holidays::KINDS]];
         if($key==='delegations' && Scope::of($r,'delegations')!=='all') unset($fields['account_id']);
         if($key==='purchase-orders') $fields['offer_id']='optional:offers';
         $data=['rows'=>$this->rows($r,$key),'fields'=>$fields,'options'=>[]];
@@ -122,7 +129,14 @@ class Page
         }
         if($key==='employees') $data['options']['offices']=DB::table('offices')->orderBy('name')
             ->get(['id','name','active'])->map(fn($o)=>['id'=>$o->id,'label'=>$o->name.($o->active?'':' (nonaktif)')]);
-        if($key==='leave' && in_array('create',$actions)) $data['options']['leave_types']=DB::table('leave_types')->where('active',true)->orderBy('name')->pluck('name');
+        if($key==='leave' && in_array('create',$actions)){
+            $types=DB::table('leave_types')->where('active',true)->orderBy('name')->get(['id','name','kind','deducts_balance','count_basis','description']);
+            // leave_types stays a list of names for older app builds; leave_type_details tells leave and permits apart.
+            $data['options']['leave_types']=$types->pluck('name');
+            $data['options']['leave_type_details']=$types->map(fn($t)=>['name'=>$t->name,'kind'=>$t->kind ?? 'leave','deducts_balance'=>(bool)$t->deducts_balance,
+                'count_basis'=>$t->count_basis,'description'=>$t->description])->values();
+            $data['options']['permit_categories']=\App\Modules\HRIS\Leave\PermitCategories::options();
+        }
         return $data;
     }
 

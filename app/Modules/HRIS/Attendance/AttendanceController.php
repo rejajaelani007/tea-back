@@ -62,7 +62,9 @@ class AttendanceController
             $notice = $next ? OfficeSchedule::closedReason($shift,$next,$local) : null;
             return ['shift'=>$shift,'next_kind'=>$notice ? null : $next,'notice'=>$notice];
         }
-        return ['shift'=>null,'next_kind'=>null,'notice'=>null];
+        $holiday=\App\Modules\HRIS\Holidays\Holidays::on($employee,$local->toDateString());
+        return ['shift'=>null,'next_kind'=>null,'notice'=>$holiday
+            ? 'Hari ini '.(\App\Modules\HRIS\Holidays\Holidays::KINDS[$holiday->kind] ?? 'libur').': '.$holiday->name.'. Tidak ada kewajiban presensi.' : null];
     }
 
     public function context(Request $r)

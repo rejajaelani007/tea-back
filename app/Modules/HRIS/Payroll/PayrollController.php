@@ -10,7 +10,8 @@ class PayrollController
 {
     public function index(Request $r)
     {
-        return EmployeeRecords::visible('payslips',$r)->orderByDesc('period')->get();
+        // The caller's own slips stay masked until the payslip password is entered (PayslipLocks).
+        return PayslipLocks::mask($r,EmployeeRecords::visible('payslips',$r)->orderByDesc('period')->get());
     }
 
     public function store(Request $r)
