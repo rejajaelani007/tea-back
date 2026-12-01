@@ -18,6 +18,8 @@ ENV APP_ENV=production APP_DEBUG=false LOG_CHANNEL=stderr DB_CONNECTION=pgsql \
     DB_MASK_BINDINGS=true CACHE_STORE=database SESSION_DRIVER=array \
     SESSION_SECURE_COOKIE=true SESSION_ENCRYPT=true VIEW_COMPILED_PATH=/tmp/tea-views
 RUN mkdir -p bootstrap/cache storage/framework/views \
-    && php artisan package:discover --no-ansi
+    && php artisan package:discover --no-ansi \
+    && sed -i 's/\r$//' docker-entrypoint.sh && chmod +x docker-entrypoint.sh
 EXPOSE 80
-CMD ["frankenphp", "run", "--config", "/etc/caddy/Caddyfile"]
+# Pending migrations run before the server starts, so new code never meets an old schema.
+CMD ["./docker-entrypoint.sh"]
